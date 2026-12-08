@@ -4,16 +4,37 @@ project(key_value_db LANGUAGES CXX)
 
 add_executable(kvdb
     main.cpp
+    src/key_value_store.cpp
 )
 
+target_include_directories(kvdb PRIVATE include)
 target_compile_features(kvdb PRIVATE cxx_std_17)
+set_target_properties(kvdb PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_options(kvdb PRIVATE -Wall -Wextra -Wpedantic)
 
-set_target_properties(kvdb PROPERTIES
-    CXX_EXTENSIONS OFF
-)
+include(CTest)
 
-target_compile_options(kvdb PRIVATE
-    -Wall
-    -Wextra
-    -Wpedantic
-)
+if(BUILD_TESTING)
+    add_executable(key_value_store_tests
+        tests/key_value_store_test.cpp
+        src/key_value_store.cpp
+    )
+
+    target_include_directories(key_value_store_tests PRIVATE include)
+    target_compile_features(key_value_store_tests PRIVATE cxx_std_17)
+
+    set_target_properties(key_value_store_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(key_value_store_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME key_value_store
+        COMMAND key_value_store_tests
+    )
+endif()
