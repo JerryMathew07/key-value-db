@@ -5,6 +5,7 @@ project(key_value_db LANGUAGES CXX)
 add_executable(kvdb
     main.cpp
     src/key_value_store.cpp
+    src/command_parser.cpp
 )
 
 target_include_directories(kvdb PRIVATE include)
