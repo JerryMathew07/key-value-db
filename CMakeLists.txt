@@ -37,4 +37,26 @@ if(BUILD_TESTING)
         NAME key_value_store
         COMMAND key_value_store_tests
     )
+
+    add_executable(command_parser_tests
+        tests/command_parser_test.cpp
+        src/command_parser.cpp
+    )
+
+    target_include_directories(command_parser_tests PRIVATE include)
+
+    target_compile_features(command_parser_tests PRIVATE cxx_std_17)
+
+    set_target_properties(command_parser_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(command_parser_tests PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+
+    add_test(
+        NAME command_parser
+        COMMAND command_parser_tests
+    )
 endif()
