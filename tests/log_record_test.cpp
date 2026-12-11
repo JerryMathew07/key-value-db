@@ -1,5 +1,7 @@
+#include "checksum.h"
 #include "log_record.h"
 
+#include <cstddef>
 #include <exception>
 #include <iostream>
 #include <stdexcept>
@@ -23,8 +25,34 @@ void require_round_trip(const LogRecord& original) {
             "Value should survive a round trip");
 }
 
+// Give a deliberaately malformed test record a matching checksum,
+// so structural validation is tested independently.
+void refresh_checksum(std::string& bytes) {
+    constexpr std::size_t checksum_size = 4;
+
+    require(bytes.size() >= checksum_size,
+            "Test record must have space for a checksum");
+
+    const std::size_t body_size = bytes.size() - checksum_size;
+    const auto checksum = crc32(bytes.substr(0, body_size));
+
+    for (unsigned int index = 0; index < 4; ++index) {
+        bytes[body_size + index] =
+            static_cast<char>(
+                (checksum >> (index * 8)) & 0xFFu);
+    }
+}
+
+
 int main() {
     try {
+        // Known results verify the checksum wrapper.
+        require(crc32("") == 0x00000000u,
+                "Incorrect checksum for empty input");
+
+        require(crc32("123456789") == 0xCBF43926u,
+                "Incorrect checksum for the standard test vector");
+
         require_round_trip({
             LogOperation::Set, "name", "Jerry Mathew"
         });
@@ -85,36 +113,62 @@ int main() {
 
         auto invalid = encoded;
         invalid[0] = 'X';
+        refresh_checksum(invalid);
 
         require(!decode_record(invalid),
                 "Invalid format marker should be rejected");
 
         invalid = encoded;
         invalid[4] = '\x03';
+        refresh_checksum(invalid);
 
         require(!decode_record(invalid),
                 "Unknown operation should be rejected");
 
         invalid = encoded;
         invalid[5] = '\x05';
+        refresh_checksum(invalid);
 
         require(!decode_record(invalid),
                 "Incorrect key length should be rejected");
 
         invalid = encoded;
         invalid[9] = '\x05';
+        refresh_checksum(invalid);
 
         require(!decode_record(invalid),
                 "Incorrect value length should be rejected");
 
-        require(!decode_record(encoded + "extra"),
+        invalid = encoded;
+        invalid.insert(invalid.size() - 4, "extra");
+        refresh_checksum(invalid);
+
+        require(!decode_record(invalid),
                 "Trailing bytes should be rejected");
 
         invalid = encoded;
         invalid[4] = '\x02';
+        refresh_checksum(invalid);
 
         require(!decode_record(invalid),
                 "Delete record containing a value should be rejected");
+
+        // Corruption checks deliberately leave the checksum unchanged.
+        invalid = encoded;
+        invalid[13] = 'x';
+
+        require(!decode_record(invalid),
+                "Corrupt value should be rejected");
+
+        invalid = encoded;
+
+        const auto last_byte =
+            static_cast<unsigned char>(invalid.back());
+
+        invalid.back() = static_cast<char>(last_byte ^ 1u);
+
+        require(!decode_record(invalid),
+                "Corrupted checksum should be rejected");
 
         bool rejected_delete_value = false;
 

@@ -1,4 +1,5 @@
 #include "log_record.h"
+#include "checksum.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -7,6 +8,7 @@
 
 namespace {
     constexpr std::size_t header_size = 13;
+    constexpr std::size_t checksum_size = 4;
 
     void append_u32(std::string& output, std::uint32_t value) {
         for (unsigned int shift = 0; shift < 32; shift += 8) {
@@ -62,12 +64,25 @@ std::string encode_record(const LogRecord& record) {
     output.append(record.key);
     output.append(record.value);
 
+    const auto checksum = crc32(output);
+    append_u32(output, checksum);
+
     return output;
 }
 
 std::optional<LogRecord> decode_record(const std::string& bytes) {
-    if (bytes.size() < header_size ||
+    if (bytes.size() < header_size + checksum_size ||
         bytes.compare(0, 4, "KVD1") != 0) {
+        return std::nullopt;
+    }
+
+    const std::size_t body_size = bytes.size() - checksum_size;
+
+    const auto saved_checksum = read_u32(bytes, body_size);
+    const auto calculated_checksum =
+        crc32(bytes.substr(0, body_size));
+
+    if (saved_checksum != calculated_checksum) {
         return std::nullopt;
     }
 
@@ -91,7 +106,7 @@ std::optional<LogRecord> decode_record(const std::string& bytes) {
         return std::nullopt;
     }
 
-    const std::size_t payload_size = bytes.size() - header_size;
+    const std::size_t payload_size = body_size - header_size;
 
     if (key_length > payload_size) {
         return std::nullopt;

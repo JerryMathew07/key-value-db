@@ -64,6 +64,7 @@ if(BUILD_TESTING)
     add_executable(log_record_tests
         tests/log_record_test.cpp
         src/log_record.cpp
+        src/checksum.cpp
     )
 
     target_include_directories(log_record_tests PRIVATE include)
