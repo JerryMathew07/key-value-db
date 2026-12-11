@@ -87,7 +87,8 @@ int main() {
             + std::string("\x01", 1)
             + std::string("\x01\x00\x00\x00", 4)
             + std::string("\x01\x00\x00\x00", 4)
-            + "kv";
+            + "kv"
+            + std::string("\x27\xDE\xD2\x34", 4);
 
         require(encoded == expected, "Incorrect record byte layout");
 
