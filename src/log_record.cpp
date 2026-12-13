@@ -34,6 +34,34 @@ namespace {
     }
 }
 
+std::optional<std::uint64_t> record_size_from_header(
+    const std::string& header) {
+
+    if (header.size() != header_size ||
+        header.compare(0, 4, "KVD1") != 0) {
+        return std::nullopt;
+    }
+
+    const auto operation =
+        static_cast<unsigned char>(header[4]);
+
+    if (operation != 1 && operation != 2) {
+        return std::nullopt;
+    }
+
+    const auto key_length = read_u32(header, 5);
+    const auto value_length = read_u32(header, 9);
+
+    if (operation == 2 && value_length != 0) {
+        return std::nullopt;
+    }
+
+    return static_cast<std::uint64_t>(header_size)
+        + key_length
+        + value_length
+        + checksum_size;
+}
+
 std::string encode_record(const LogRecord& record) {
     if (record.operation != LogOperation::Set &&
         record.operation != LogOperation::Delete) {
@@ -71,8 +99,14 @@ std::string encode_record(const LogRecord& record) {
 }
 
 std::optional<LogRecord> decode_record(const std::string& bytes) {
-    if (bytes.size() < header_size + checksum_size ||
-        bytes.compare(0, 4, "KVD1") != 0) {
+    if (bytes.size() < header_size + checksum_size) {
+        return std::nullopt;
+    }
+
+    const auto expected_size =
+        record_size_from_header(bytes.substr(0, header_size));
+
+    if (!expected_size || *expected_size != bytes.size()) {
         return std::nullopt;
     }
 
@@ -86,35 +120,11 @@ std::optional<LogRecord> decode_record(const std::string& bytes) {
         return std::nullopt;
     }
 
-    const auto operation_byte =
-        static_cast<unsigned char>(bytes[4]);
-
-    LogOperation operation;
-
-    if (operation_byte == 1) {
-        operation = LogOperation::Set;
-    } else if (operation_byte == 2) {
-        operation = LogOperation::Delete;
-    } else {
-        return std::nullopt;
-    }
+    const auto operation = static_cast<LogOperation>(
+        static_cast<unsigned char>(bytes[4]));
 
     const auto key_length = read_u32(bytes, 5);
     const auto value_length = read_u32(bytes, 9);
-
-    if (operation == LogOperation::Delete && value_length != 0) {
-        return std::nullopt;
-    }
-
-    const std::size_t payload_size = body_size - header_size;
-
-    if (key_length > payload_size) {
-        return std::nullopt;
-    }
-
-    if (value_length != payload_size - key_length) {
-        return std::nullopt;
-    }
 
     return LogRecord{
         operation,

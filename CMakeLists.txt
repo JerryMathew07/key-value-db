@@ -107,4 +107,30 @@ if(BUILD_TESTING)
         NAME log_writer
         COMMAND log_writer_tests
     )
+
+    add_executable(log_replay_tests
+        tests/log_replay_test.cpp
+        src/log_replay.cpp
+        src/log_record.cpp
+        src/checksum.cpp
+        src/key_value_store.cpp
+    )
+
+    target_include_directories(log_replay_tests PRIVATE include)
+
+    target_compile_features(log_replay_tests PRIVATE cxx_std_17)
+
+    set_target_properties(log_replay_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(log_replay_tests PRIVATE
+        -Wall -Wextra -Wpedantic
+    )
+
+    add_test(
+        NAME log_replay
+        COMMAND log_replay_tests
+    )
+
 endif()
