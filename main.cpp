@@ -1,13 +1,18 @@
 #include "command_parser.h"
-#include "key_value_store.h"
+#include "database.h"
 
 #include <exception>
 #include <iostream>
 #include <string>
 
-int main() {
+int main(int argc, char* argv[]) {
+    if (argc != 2) {
+        std::cerr << "Usage: " <<argv[0]
+                  << " <database-file>\n";
+        return 1;
+    }
     try {
-        KeyValueStore store;
+        Database database(argv[1]);
         std::string line;
 
         std::cout << "Key-value database\n"
@@ -16,6 +21,7 @@ int main() {
 
         while (std::cout << "> " << std::flush,
                std::getline(std::cin, line)) {
+
             const auto command = parse_command(line);
 
             if (!command) {
@@ -25,12 +31,12 @@ int main() {
 
             switch (command->type) {
                 case CommandType::Set:
-                    store.set(command->key, command->value);
+                    database.set(command->key, command->value);
                     std::cout << "OK\n";
                     break;
 
                 case CommandType::Get: {
-                    const auto value = store.get(command->key);
+                    const auto value = database.get(command->key);
 
                     if (value) {
                         std::cout << *value << "\n";
@@ -43,7 +49,7 @@ int main() {
 
                 case CommandType::Delete:
                     std::cout << (
-                        store.remove(command->key)
+                        database.remove(command->key)
                             ? "OK\n"
                             : "NOT FOUND\n");
                     break;
@@ -53,7 +59,9 @@ int main() {
             }
         }
 
-        if (std::cin.bad() || (std::cin.fail() && !std::cin.eof())) {
+        if (std::cin.bad() ||
+            (std::cin.fail() && !std::cin.eof())) {
+
             std::cerr << "ERROR: Could not read input\n";
             return 1;
         }
