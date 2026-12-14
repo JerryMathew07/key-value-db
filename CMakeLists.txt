@@ -133,4 +133,32 @@ if(BUILD_TESTING)
         COMMAND log_replay_tests
     )
 
+    add_executable(log_recovery_tests
+        tests/log_recovery_test.cpp
+        src/log_recovery.cpp
+        src/log_replay.cpp
+        src/log_writer.cpp
+        src/log_record.cpp
+        src/checksum.cpp
+        src/key_value_store.cpp
+    )
+
+    target_include_directories(log_recovery_tests PRIVATE include)
+
+    target_compile_features(log_recovery_tests PRIVATE cxx_std_17)
+
+    set_target_properties(log_recovery_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(log_recovery_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME log_recovery
+        COMMAND log_recovery_tests
+    )
 endif()
