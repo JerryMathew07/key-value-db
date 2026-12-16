@@ -46,30 +46,21 @@ cmake --build build --parallel 2
 
 ## Run
 
-This version writes KVD2 logs and rejects files containing a KVD1 format
-marker without modifying them. There is no automatic migration. Keep
-existing KVD1 files and use a different filename for a new database:
+Provide a database file path:
 
 ```bash
 ./build/kvdb demo-v2.kvlog
 ```
 
-An empty file has no format marker and can be used for a new KVD2 log.
-
-Provide a database file path:
-
-```bash
-./build/kvdb demo.kvlog
-```
-
 If the file does not exist, the application creates it. Its parent
-directory must already exist.
+directory must already exist. To reopen the database, run the application
+with the same path.
 
-To reopen the database, run the application with the same path.
+This version writes KVD2 logs and rejects files containing a KVD1 format
+marker without modifying them. There is no automatic migration. Keep
+existing KVD1 files and use a different filename for a new database.
 
-The database filename must not be a symbolic link, including a dangling
-link. An existing database must be a regular file with only one hard link.
-Unsupported paths are rejected before recovery can modify the log.
+An empty file has no format marker and can be used for a new KVD2 log.
 
 ## Commands
 
@@ -228,8 +219,7 @@ temporary files.
 
 ## Tests
 
-Additional cases verify header corruption, record-size boundaries, and
-rejection of KVD1 logs without modifying them.
+Run the tests:
 
 ```bash
 ctest --test-dir build --output-on-failure
@@ -240,8 +230,10 @@ log writing, replay, recovery, database operations, and compaction.
 
 Tests include malformed records, checksum validation, incomplete tails,
 reopening databases, descriptor ownership, and selected compaction
-failure cases. They do not simulate every filesystem failure or an
-actual power loss.
+failure cases. Additional cases verify header corruption, record-size
+boundaries, and rejection of KVD1 logs without modifying them.
+
+The tests do not simulate every filesystem failure or an actual power loss.
 
 GitHub Actions builds the project and runs the tests on pushes and
 pull requests.
