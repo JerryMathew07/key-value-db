@@ -4,8 +4,8 @@
 
 namespace file_io {
 
-// Synchronize an open file pr directory.
-// The called retains ownership: this function never closes fd.
+// Synchronize an open file or directory.
+// The caller retains ownership: this function never closes fd.
 void sync_fd(int fd);
 
 // Open, synchronize, and close a directory.

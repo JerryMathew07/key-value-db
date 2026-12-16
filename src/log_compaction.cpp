@@ -45,13 +45,13 @@ void compact_log_file(
             }
         }
 
-        // The temoorary writer has synchronized and closed its file.
+        // The temporary writer has synchronized and closed its file.
         std::filesystem::rename(temporary_path, path);
 
         file_io::sync_directory(parent);
     } catch (...) {
         // Descriptor cleanup belongs to LogWriter.
-        // Remove the temporary name if replacement has not occured.
+        // Remove the temporary name if replacement has not occurred.
         ::unlink(temporary_path.c_str());
         throw;
     }

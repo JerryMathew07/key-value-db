@@ -73,7 +73,7 @@ ReplayResult replay_log(
             throw std::runtime_error("Invalid log record header");
         }
 
-        const auto remaining = *record_size - header_size;;
+        const auto remaining = *record_size - header_size;
 
         if (!read_bytes(input, bytes, remaining)) {
             result.incomplete_tail = true;

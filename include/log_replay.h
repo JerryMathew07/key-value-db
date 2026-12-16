@@ -12,7 +12,7 @@ struct ReplayResult {
     bool incomplete_tail = false;
 };
 
-// Replay into an intially empty store.
+// Replay into an initially empty store.
 // Throws on malformed records, checksum failures, or input error.
 ReplayResult replay_log(
     std::istream& input,

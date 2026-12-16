@@ -122,7 +122,7 @@ int main() {
             LogWriter writer(path);
 
             require(read_bytes(path) == expected,
-                    "Reopening shohuld not truncate the log");
+                    "Reopening should not truncate the log");
 
             writer.append(deletion);
         }
@@ -159,7 +159,7 @@ int main() {
         require(read_bytes(path) == expected,
                 "Writer should remain usable after invalid input");
 
-        // Excercise more than one iteration of the write loop.
+        // Exercise more than one iteration of the write loop.
         const LogRecord large{
             LogOperation::Set,
             "large",
@@ -189,7 +189,7 @@ int main() {
         require(rejected_path,
                 "A missing parent directory should produce an error");
 
-        // Test decriptor ownership and append behavior.
+        // Test descriptor ownership and append behavior.
         {
             const auto adopted_path = directory.path() / "adopted.log";
 
@@ -202,7 +202,7 @@ int main() {
             const int adopted_fd = ::open(adopted_path.c_str(), O_WRONLY);
 
             require(adopted_fd != -1,
-                    "Could not open adoptioin test file");
+                    "Could not open adoption test file");
 
             {
                 LogWriter writer(adopted_fd);
@@ -213,7 +213,7 @@ int main() {
                 require(
                     status_flags != -1 &&
                     (status_flags & O_APPEND) != 0,
-                    "Adopted desccriptor should use append mode");
+                    "Adopted descriptor should use append mode");
 
                 require(
                     descriptor_flags != -1 &&
@@ -251,10 +251,10 @@ int main() {
             require(
                 read_bytes(adopted_path) ==
                     encode_record(first) + encode_record(second),
-                "Failed adoption sshould preserve file contents");
+                "Failed adoption should preserve file contents");
         }
 
-        std::cout << "All log writer tests passes\\n";
+        std::cout << "All log writer tests passed\\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Test failed: " << error.what() << '\n';

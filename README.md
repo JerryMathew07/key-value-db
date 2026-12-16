@@ -55,6 +55,10 @@ directory must already exist.
 
 To reopen the database, run the application with the same path.
 
+The database filename must not be a symbolic link, including a dangling
+link. An existing database must be a regular file with only one hard link.
+Unsupported paths are rejected before recovery can modify the log.
+
 ## Commands
 
 | Command | Behavior |
@@ -217,5 +221,5 @@ pull requests.
 - Compaction is manual and temporarily requires another log file.
 - No transactions, networking, concurrent access, or encryption.
 - Database files are intended to be application-managed, not edited
-  externally while the database is running.# key-value-db
-A single-threaded C++17 key-value-database with a command-line interface, append-only persistence, crash recovery, and log compaction.
+  externally while the database is running. Do not create additional
+  links to the file or replace its path while it is open.

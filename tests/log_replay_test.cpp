@@ -5,6 +5,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <stdexcept>
 
 void require(bool condition, const std::string& message) {
     if (!condition) {
@@ -64,7 +65,7 @@ int main() {
                     "DEL should remove the stored key");
 
             require(result.records_applied == 4,
-                    "All four recordsd should be applied");
+                    "All four records should be applied");
 
             require(result.valid_bytes == log.size(),
                     "Complete log should report its full size");

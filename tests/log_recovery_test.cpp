@@ -228,7 +228,7 @@ int main() {
                     "Reopening should restore the appended value");
 
             require(reopened.records_applied == 2,
-                    "Reopening should apply with complete records");
+                    "Reopening should apply both complete records");
 
             require(!reopened.incomplete_tail,
                     "Repaired and appended log should be complete");

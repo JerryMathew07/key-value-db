@@ -11,7 +11,7 @@
 // If replay reports an incomplete tail, remove that tail and synchronize
 // the truncation before returning.
 //
-// On failure, discard the store: some records may alreay have been applied.
+// On failure, discard the store: some records may already have been applied.
 ReplayResult recover_log_file(
     const std::filesystem::path& path,
     KeyValueStore& store);

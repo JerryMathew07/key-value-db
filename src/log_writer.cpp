@@ -96,7 +96,7 @@ LogWriter::LogWriter(int owned_fd)
                 "Could not enable close-on-exec");
         }
 
-        // Alse synchronize an empty temporary file.
+        // Also synchronize an empty temporary file.
         file_io::sync_fd(fd_);
     } catch(...) {
         // Ownership transfers on entry, even if construction fails.

@@ -25,7 +25,7 @@ void require_round_trip(const LogRecord& original) {
             "Value should survive a round trip");
 }
 
-// Give a deliberaately malformed test record a matching checksum,
+// Give a deliberately malformed test record a matching checksum,
 // so structural validation is tested independently.
 void refresh_checksum(std::string& bytes) {
     constexpr std::size_t checksum_size = 4;
@@ -46,7 +46,7 @@ void refresh_checksum(std::string& bytes) {
 
 int main() {
     try {
-        // Known results verify the checksum wrapper.
+        // Known results verify the checksum implementation.
         require(crc32("") == 0x00000000u,
                 "Incorrect checksum for empty input");
 
@@ -157,6 +157,12 @@ int main() {
         // Corruption checks deliberately leave the checksum unchanged.
         invalid = encoded;
         invalid[13] = 'x';
+
+        require(!decode_record(invalid),
+                "Corrupt key should be rejected");
+
+        invalid = encoded;
+        invalid[14] = 'x';
 
         require(!decode_record(invalid),
                 "Corrupt value should be rejected");

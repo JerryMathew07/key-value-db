@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <initializer_list>
+#include <iterator>
 
 namespace {
 
@@ -76,6 +78,39 @@ void append_file_bytes(
     }
 }
 
+std::string read_file_bytes(const fs::path& path) {
+    std::ifstream input(path, std::ios::binary);
+
+    if (!input) {
+        throw std::runtime_error("Could not open test file");
+    }
+
+    const std::string bytes{
+        std::istreambuf_iterator<char>(input),
+        std::istreambuf_iterator<char>()
+    };
+
+    if (input.bad()) {
+        throw std::runtime_error("Could not read test file");
+    }
+
+    return bytes;
+}
+
+void require_database_rejected(const fs::path& path) {
+    bool rejected = false;
+
+    try {
+        Database database(path);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+
+    require(
+        rejected,
+        "Database should reject this path: " + path.string());
+}
+
 } // namespace
 
 int main() {
@@ -133,7 +168,7 @@ int main() {
                     "Deleting an existing key should return true");
 
             require(!database.get("city"),
-                    "Deleting key should immediately disappear");
+                    "Deleted key should immediately disappear");
 
             const auto size_before = fs::file_size(path);
 
@@ -144,7 +179,7 @@ int main() {
                     "Deleting a missing key should not append a record");
         }
 
-        // Verify that overwrited and deletions are persistent.
+        // Verify that overwrites and deletions are persistent.
         {
             Database database(path);
 
@@ -213,7 +248,107 @@ int main() {
                     "Construction should reject checksum corruption");
 
             require(fs::file_size(path) == size_before,
-                    "Corruption shouhld not trigger tail truncation");
+                    "Corruption should not trigger tail truncation");
+        }
+
+        // Linked files must be rejected before replay or tail replair.
+        for (const bool incomplete_tail : {false, true}) {
+            const std::string label =
+                incomplete_tail ? "partial" : "complete";
+
+            const auto target =
+                directory.path() / (label + ".kvlog");
+
+            const auto symbolic =
+                directory.path() / (label + "-symlink.kvlog");
+
+            const auto hard =
+                directory.path() / (label + "-hardlink.kvlog");
+
+            const auto record = encode_record({
+                LogOperation::Set, "safe", "value"
+            });
+
+            const std::string original =
+                record + (incomplete_tail ? record.substr(0, 8) : "");
+
+            append_file_bytes(target, original);
+
+            fs::create_symlink(target.filename(), symbolic);
+            require_database_rejected(symbolic);
+
+            require(
+                fs::is_symlink(symbolic),
+                "Rejection must preserve the symbolic link");
+
+            require(
+                read_file_bytes(target) == original,
+                "Symbolic-link rejection must not modify the target");
+
+            fs::create_hard_link(target, hard);
+
+            // Both names refer to a file with two hard links.
+            require_database_rejected(target);
+            require_database_rejected(hard);
+
+            require(
+                fs::equivalent(target, hard),
+                "Rejection must preserve the hard-link relationship");
+
+            require(
+                read_file_bytes(target) == original &&
+                    read_file_bytes(hard) == original,
+                "Hard-link rejection must not modify either name");
+
+            // Once the extra links are removed, normal recovery must work.
+            fs::remove(symbolic);
+            fs::remove(hard);
+
+            {
+                Database database(target);
+                const auto value = database.get("safe");
+
+                require(
+                    value && *value == "value",
+                    "An ordinary file must still open successfully");
+
+                require(
+                    read_file_bytes(target) == record,
+                    "Normal recovery should retain only complete records");
+            }
+        }
+
+        // A dangling symbolic link must not create its target.
+        {
+            const auto target =
+                directory.path() / "missing-target.kvlog";
+
+            const auto symbolic =
+                directory.path() / "dangling.kvlog";
+
+            fs::create_symlink(target.filename(), symbolic);
+
+            require_database_rejected(symbolic);
+
+            require(
+                fs::is_symlink(symbolic),
+                "Rejection must preserve a dangling symbolic link");
+
+            require(
+                !fs::exists(target),
+                "Rejection must not create the missing target");
+        }
+
+        // Existing directories cannot be database files.
+        {
+            const auto folder = directory.path() / "not-a-log";
+
+            fs::create_directory(folder);
+            require_database_rejected(folder);
+
+            require(
+                fs::is_directory(folder) && fs::is_empty(folder),
+                "Rejection must preserve the directory");
         }
 
         std::cout << "All database tests passed\n";

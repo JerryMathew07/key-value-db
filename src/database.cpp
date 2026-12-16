@@ -5,10 +5,49 @@
 #include "log_recovery.h"
 
 #include <stdexcept>
+#include <system_error>
+
+namespace {
+
+void validate_database_path(const std::filesystem::path& path) {
+    namespace fs = std::filesystem;
+
+    std::error_code error;
+    const auto status = fs::symlink_status(path, error);
+
+    // A missing file is allowed: LogWriter will create it.
+    if (status.type() == fs::file_type::not_found) {
+        return;
+    }
+
+    if (error) {
+        throw std::system_error(
+            error, "Could not inspect database path");
+    }
+
+    if (fs::is_symlink(status)) {
+        throw std::runtime_error(
+            "Database path must not be a symbolic link");
+    }
+
+    if (!fs::is_regular_file(status)) {
+        throw std::runtime_error(
+            "Database path must refer to a regular file");
+    }
+
+    if (fs::hard_link_count(path) > 1) {
+        throw std::runtime_error(
+            "Database file must not have multiple hard links");
+    }
+}
+
+} // namespace
 
 Database::Database(const std::filesystem::path& path)
     : path_(std::filesystem::absolute(path)) {
 
+    // Validate before recovery, which can truncate an incomplete tail.
+    validate_database_path(path_);
     recover_log_file(path, store_);
 
     // Start writing only after recovery has completed successfully.

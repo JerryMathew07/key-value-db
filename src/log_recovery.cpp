@@ -22,10 +22,10 @@ void truncate_and_sync(
 
     if (valid_bytes > maximum_offset) {
         throw std::runtime_error(
-            "Recovered log size exceeeds the supported file size");
+            "Recovered log size exceeds the supported file size");
     }
 
-    // Do not crete the file here: replay already opened an existing log.
+    // Do not create the file here: replay already opened an existing log.
     const int fd = ::open(
         path.c_str(),
         O_WRONLY | O_CLOEXEC);

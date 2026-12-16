@@ -227,7 +227,7 @@ int main() {
             Database database(empty_path);
 
             require(!database.get("gone"),
-                    "Deleted key must not reappeaar");
+                    "Deleted key must not reappear");
 
             database.set("new", "value");
         }
