@@ -61,7 +61,7 @@ ReplayResult replay_log(
         std::string bytes;
 
         if (!read_bytes(input, bytes, header_size)) {
-            // No bytes means EOF occured between records.
+            // No bytes means EOF occurred between records.
             // Some bytes means an incomplete final header.
             result.incomplete_tail = !bytes.empty();
             return result;

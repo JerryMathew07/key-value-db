@@ -251,7 +251,7 @@ int main() {
                     "Corruption should not trigger tail truncation");
         }
 
-        // Linked files must be rejected before replay or tail replair.
+        // Linked files must be rejected before replay or tail repair.
         for (const bool incomplete_tail : {false, true}) {
             const std::string label =
                 incomplete_tail ? "partial" : "complete";

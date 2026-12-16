@@ -48,10 +48,10 @@ Database::Database(const std::filesystem::path& path)
 
     // Validate before recovery, which can truncate an incomplete tail.
     validate_database_path(path_);
-    recover_log_file(path, store_);
+    recover_log_file(path_, store_);
 
     // Start writing only after recovery has completed successfully.
-    writer_.emplace(path);
+    writer_.emplace(path_);
 }
 
 void Database::ensure_usable() const {

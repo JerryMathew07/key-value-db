@@ -198,7 +198,7 @@ int main() {
                 seed.append(first);
             }
 
-            // Opens at offset zero without append  mode.
+            // Opens at offset zero without append mode.
             const int adopted_fd = ::open(adopted_path.c_str(), O_WRONLY);
 
             require(adopted_fd != -1,
@@ -254,7 +254,7 @@ int main() {
                 "Failed adoption should preserve file contents");
         }
 
-        std::cout << "All log writer tests passed\\n";
+        std::cout << "All log writer tests passed\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Test failed: " << error.what() << '\n';
