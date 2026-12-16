@@ -64,7 +64,7 @@ ReplayResult replay_log(
             read_bytes(input, bytes, header_size);
 
         // Reject old formats and invalid markers, even in short headers.
-        // Fewer than four bytes can only be checked against a KVD@ prefix.
+        // Fewer than four bytes can only be checked against a KVD2 prefix.
         if (!bytes.empty()) {
             const auto marker_size =
                 std::min<std::size_t>(bytes.size(), 4);

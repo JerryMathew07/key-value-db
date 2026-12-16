@@ -43,7 +43,7 @@ std::optional<std::uint64_t> record_size_from_header(
     const auto calculated_checksum =
         crc32(header.substr(0, log_format::header_fields_size));
 
-    // Do not trust the length firlds before validating the header.
+    // Do not trust the length fields before validating the header.
     if (saved_checksum != calculated_checksum) {
         return std::nullopt;
     }
@@ -97,11 +97,15 @@ std::string encode_record(const LogRecord& record) {
     append_u32(output, static_cast<std::uint32_t>(record.key.size()));
     append_u32(output, static_cast<std::uint32_t>(record.value.size()));
 
+    // Protect the header before adding the payload.
+    const auto header_checksum = crc32(output);
+    append_u32(output, header_checksum);
+
     output.append(record.key);
     output.append(record.value);
 
-    const auto checksum = crc32(output);
-    append_u32(output, checksum);
+    const auto record_checksum = crc32(output);
+    append_u32(output, record_checksum);
 
     return output;
 }
