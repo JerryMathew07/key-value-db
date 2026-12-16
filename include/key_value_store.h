@@ -12,6 +12,9 @@ public:
 
     bool remove(const std::string& key);
 
+    const std::unordered_map<std::string, std::string>&
+    entries() const noexcept;
+
 private:
     std::unordered_map<std::string, std::string> entries_;
 };

@@ -1,11 +1,14 @@
 #include "database.h"
 
+#include "log_compaction.h"
 #include "log_record.h"
 #include "log_recovery.h"
 
 #include <stdexcept>
 
-Database::Database(const std::filesystem::path& path) {
+Database::Database(const std::filesystem::path& path)
+    : path_(std::filesystem::absolute(path)) {
+
     recover_log_file(path, store_);
 
     // Start writing only after recovery has completed successfully.
@@ -62,6 +65,23 @@ bool Database::remove(const std::string& key) {
     try {
         writer_->append(record);
         return store_.remove(key);
+    } catch (...) {
+        failed_ = true;
+        throw;
+    }
+}
+
+void Database::compact() {
+    ensure_usable();
+
+    // Destroy the writer for the original file.
+    writer_.reset();
+
+    try {
+        compact_log_file(path_, store_);
+
+        // Open a writer for the replacement file.
+        writer_.emplace(path_);
     } catch (...) {
         failed_ = true;
         throw;

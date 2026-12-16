@@ -39,14 +39,17 @@ std::optional<Command> parse_command(const std::string& line) {
         return Command{type, key, ""};
     }
 
-    if (operation == "EXIT") {
+    if (operation == "EXIT" || operation == "COMPACT") {
         std::string extra;
 
         if (input >> extra) {
             return std::nullopt;
         }
 
-        return Command{CommandType::Exit, "", ""};
+        const CommandType type =
+            operation == "EXIT" ? CommandType::Exit : CommandType::Compact;
+
+        return Command{type, "", ""};
     }
 
     return std::nullopt;

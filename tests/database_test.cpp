@@ -164,6 +164,8 @@ int main() {
             LogOperation::Set, "name", "Incomplete"
         });
 
+        append_file_bytes(path, incomplete.substr(0, 8));
+
         // Construction must repair the log before opening the writer.
         {
             Database database(path);

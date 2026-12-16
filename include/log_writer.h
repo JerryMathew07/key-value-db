@@ -7,6 +7,12 @@
 class LogWriter {
 public:
     explicit LogWriter(const std::filesystem::path& path);
+
+    // Take exclusive ownership of an open, writable deriptor.
+    // The caller must not close it, even if construction throws.
+    // This constructor does not synchronize the parent directory.
+    explicit LogWriter(int owned_fd);
+
     ~LogWriter() noexcept;
 
     LogWriter(const LogWriter&) = delete;

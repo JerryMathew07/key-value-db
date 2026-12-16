@@ -9,6 +9,9 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -16,6 +19,16 @@ void require(bool condition, const std::string& message) {
     if (!condition) {
         throw std::runtime_error(message);
     }
+}
+
+void require_closed(int fd) {
+    errno = 0;
+
+    const int result = ::fcntl(fd, F_GETFD);
+    const int error = errno;
+
+    require(result == -1 && error == EBADF,
+            "Writer should close the owned descriptor");
 }
 
 class TemporaryDirectory {
@@ -175,6 +188,71 @@ int main() {
 
         require(rejected_path,
                 "A missing parent directory should produce an error");
+
+        // Test decriptor ownership and append behavior.
+        {
+            const auto adopted_path = directory.path() / "adopted.log";
+
+            {
+                LogWriter seed(adopted_path);
+                seed.append(first);
+            }
+
+            // Opens at offset zero without append  mode.
+            const int adopted_fd = ::open(adopted_path.c_str(), O_WRONLY);
+
+            require(adopted_fd != -1,
+                    "Could not open adoptioin test file");
+
+            {
+                LogWriter writer(adopted_fd);
+
+                const int status_flags = ::fcntl(adopted_fd, F_GETFL);
+                const int descriptor_flags = ::fcntl(adopted_fd, F_GETFD);
+
+                require(
+                    status_flags != -1 &&
+                    (status_flags & O_APPEND) != 0,
+                    "Adopted desccriptor should use append mode");
+
+                require(
+                    descriptor_flags != -1 &&
+                    (descriptor_flags & FD_CLOEXEC) != 0,
+                    "Adopted descriptor should close on exec");
+
+                writer.append(second);
+            }
+
+            require_closed(adopted_fd);
+
+            require(
+                read_bytes(adopted_path) ==
+                    encode_record(first) + encode_record(second),
+                "Adopted writer should preserve existing records");
+
+            const int read_only_fd = ::open(adopted_path.c_str(), O_RDONLY);
+
+            require(read_only_fd != -1,
+                    "Could not open read-only test descriptor");
+
+            bool rejected_descriptor = false;
+
+            try {
+                LogWriter writer(read_only_fd);
+            } catch (const std::invalid_argument&) {
+                rejected_descriptor = true;
+            }
+
+            require(rejected_descriptor,
+                    "Read-only descriptor should be rejected");
+
+            require_closed(read_only_fd);
+
+            require(
+                read_bytes(adopted_path) ==
+                    encode_record(first) + encode_record(second),
+                "Failed adoption sshould preserve file contents");
+        }
 
         std::cout << "All log writer tests passes\\n";
         return 0;

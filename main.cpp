@@ -16,8 +16,8 @@ int main(int argc, char* argv[]) {
         std::string line;
 
         std::cout << "Key-value database\n"
-                  << "Commands: SET key value | GET key | DEL key | EXIT\n"
-                  << "Data is stored in memory and lost when you exit.\n";
+                  << "Commands: SET key value | GET key | DEL key | COMPACT | EXIT\n"
+                  << "Database file: "<< argv[1] << '\n';
 
         while (std::cout << "> " << std::flush,
                std::getline(std::cin, line)) {
@@ -52,6 +52,11 @@ int main(int argc, char* argv[]) {
                         database.remove(command->key)
                             ? "OK\n"
                             : "NOT FOUND\n");
+                    break;
+
+                case CommandType::Compact:
+                    database.compact();
+                    std::cout << "OK\n";
                     break;
 
                 case CommandType::Exit:

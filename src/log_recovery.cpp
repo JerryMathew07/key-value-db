@@ -1,4 +1,5 @@
 #include "log_recovery.h"
+#include "file_io.h"
 
 #include <cerrno>
 #include <cstdint>
@@ -50,16 +51,8 @@ void truncate_and_sync(
                 "Could not truncate incomplete log tail");
         }
 
-        while (::fsync(fd) == -1) {
-            if (errno == EINTR) {
-                continue;
-            }
+        file_io::sync_fd(fd);
 
-            throw std::system_error(
-                errno,
-                std::generic_category(),
-                "Could not synchronize recovered log");
-        }
     } catch (...) {
         ::close(fd);
         throw;

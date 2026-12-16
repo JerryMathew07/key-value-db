@@ -20,9 +20,12 @@ public:
 
     bool remove(const std::string& key);
 
+    void compact();
+
 private:
     void ensure_usable() const;
 
+    std::filesystem::path path_;
     KeyValueStore store_;
     std::optional<LogWriter> writer_;
     bool failed_ = false;

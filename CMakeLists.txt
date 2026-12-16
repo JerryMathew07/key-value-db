@@ -12,6 +12,8 @@ add_executable(kvdb
     src/log_replay.cpp
     src/log_record.cpp
     src/checksum.cpp
+    src/file_io.cpp
+    src/log_compaction.cpp
 )
 
 target_include_directories(kvdb PRIVATE include)
@@ -95,6 +97,7 @@ if(BUILD_TESTING)
         src/log_writer.cpp
         src/log_record.cpp
         src/checksum.cpp
+        src/file_io.cpp
     )
 
     target_include_directories(log_writer_tests PRIVATE include)
@@ -147,6 +150,7 @@ if(BUILD_TESTING)
         src/log_record.cpp
         src/checksum.cpp
         src/key_value_store.cpp
+        src/file_io.cpp
     )
 
     target_include_directories(log_recovery_tests PRIVATE include)
@@ -177,6 +181,8 @@ if(BUILD_TESTING)
         src/log_replay.cpp
         src/log_record.cpp
         src/checksum.cpp
+        src/file_io.cpp
+        src/log_compaction.cpp
     )
 
     target_include_directories (database_tests PRIVATE include)
@@ -197,4 +203,37 @@ if(BUILD_TESTING)
         NAME database
         COMMAND database_tests
     )
+
+    add_executable(log_compaction_tests
+        tests/log_compaction_test.cpp
+        src/database.cpp
+        src/key_value_store.cpp
+        src/log_writer.cpp
+        src/file_io.cpp
+        src/log_compaction.cpp
+        src/log_recovery.cpp
+        src/log_replay.cpp
+        src/log_record.cpp
+        src/checksum.cpp
+    )
+
+    target_include_directories(log_compaction_tests PRIVATE include)
+
+    target_compile_features(log_compaction_tests PRIVATE cxx_std_17)
+
+    set_target_properties(log_compaction_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(log_compaction_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME log_compaction
+        COMMAND log_compaction_tests
+    )
+
 endif()

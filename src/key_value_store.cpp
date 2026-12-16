@@ -22,3 +22,8 @@ std::optional<std::string> KeyValueStore::get(
 bool KeyValueStore::remove(const std::string& key) {
     return entries_.erase(key) != 0;
 }
+
+const std::unordered_map<std::string ,std::string>&
+KeyValueStore::entries() const noexcept {
+    return entries_;
+}

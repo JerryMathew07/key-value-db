@@ -32,6 +32,16 @@ int main() {
         require(remove->type == CommandType::Delete, "Expected DEL type");
         require(remove->key == "name", "Expected DEL key");
 
+        const auto compact = parse_command(" \tCOMPACT \t");
+
+        require(compact.has_value(), "COMPACT should parse");
+
+        require(compact->type == CommandType::Compact,
+                "Expected COMPACT type");
+
+        require(compact->key.empty() && compact->value.empty(),
+                "COMPACT should have no arguments");
+
         const auto exit = parse_command("EXIT");
 
         require(exit.has_value(), "EXIT should parse");
@@ -55,6 +65,8 @@ int main() {
                 "GET name extra",
                 "DEL",
                 "DEL name extra",
+                "COMPACT extra",
+                "compact",
                 "EXIT extra"
             }) {
             require(!parse_command(line).has_value(),

@@ -7,6 +7,7 @@ enum class CommandType {
     Set,
     Get,
     Delete,
+    Compact,
     Exit
 };
 

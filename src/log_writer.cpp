@@ -1,5 +1,7 @@
 #include "log_writer.h"
 
+#include "file_io.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
@@ -10,45 +12,15 @@
 #include <unistd.h>
 
 namespace {
-    void sync_file(int fd) {
-        while (::fsync(fd) == -1) {
-            if (errno == EINTR) {
-                continue;
-            }
 
-            throw std::system_error(
-                errno,
-                std::generic_category(),
-                "Could not synchronize log storage");
-        }
-    }
+void sync_parent_directory(const std::filesystem::path& path) {
+    const auto parent = path.has_parent_path()
+        ? path.parent_path()
+        : std::filesystem::path(".");
 
-    void sync_parent_directory(const std::filesystem::path& path) {
-        const auto parent = path.has_parent_path()
-            ? path.parent_path()
-            : std::filesystem::path(".");
-
-        const int directory_fd = ::open(
-            parent.c_str(),
-            O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-
-        if (directory_fd == -1) {
-            throw std::system_error(
-                errno,
-                std::generic_category(),
-                "Could not open log directory");
-        }
-
-        try {
-            sync_file(directory_fd);
-        } catch (...) {
-            ::close(directory_fd);
-            throw;
-        }
-
-        ::close(directory_fd);
-    }
+    file_io::sync_directory(parent);
 }
+} // namespace
 
 LogWriter::LogWriter(const std::filesystem::path& path) {
     fd_ = ::open(
@@ -65,9 +37,69 @@ LogWriter::LogWriter(const std::filesystem::path& path) {
 
     try {
         // Synchronize the file and its directory entry.
-        sync_file(fd_);
+        file_io::sync_fd(fd_);
         sync_parent_directory(path);
     } catch (...) {
+        ::close(fd_);
+        fd_ = -1;
+        throw;
+    }
+}
+
+LogWriter::LogWriter(int owned_fd)
+    : fd_(owned_fd) {
+
+    if (fd_ < 0) {
+        throw std::invalid_argument(
+            "Cannot adopt a negative file descriptor");
+    }
+
+    try {
+        const int status_flags = ::fcntl(fd_, F_GETFL);
+
+        if (status_flags == -1) {
+            throw std::system_error(
+                errno,
+                std::generic_category(),
+                "Could not inspect adopted file descriptor");
+        }
+
+        if ((status_flags & O_ACCMODE) == O_RDONLY) {
+            throw std::invalid_argument(
+                "Log writer requires a writable file descriptor");
+        }
+
+        if (::fcntl(fd_, F_SETFL, status_flags | O_APPEND) == -1) {
+            throw std::system_error(
+                errno,
+                std::generic_category(),
+                "Could not enable append mode");
+        }
+
+        const int descriptor_flags = ::fcntl(fd_, F_GETFD);
+
+        if (descriptor_flags == -1) {
+            throw std::system_error(
+                errno,
+                std::generic_category(),
+                "Could not inspect descriptor flags");
+        }
+
+        if (::fcntl(
+                fd_,
+                F_SETFD,
+                descriptor_flags | FD_CLOEXEC) == -1) {
+
+            throw std::system_error(
+                errno,
+                std::generic_category(),
+                "Could not enable close-on-exec");
+        }
+
+        // Alse synchronize an empty temporary file.
+        file_io::sync_fd(fd_);
+    } catch(...) {
+        // Ownership transfers on entry, even if construction fails.
         ::close(fd_);
         fd_ = -1;
         throw;
@@ -124,7 +156,7 @@ void LogWriter::append(const LogRecord& record) {
             written += static_cast<std::size_t>(result);
         }
 
-        sync_file(fd_);
+        file_io::sync_fd(fd_);
     } catch (...) {
         // A partial record may remain, or durability may be uncertain.
         failed_ = true;
