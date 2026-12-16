@@ -1,5 +1,7 @@
 # Key-Value Database
 
+[![Build and test](https://github.com/JerryMathew07/key-value-db/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/JerryMathew07/key-value-db/actions/workflows/ci.yml)
+
 A single-threaded C++17 key-value database with a command-line interface,
 append-only persistence, CRC32 record validation, startup recovery, and
 manual log compaction.
