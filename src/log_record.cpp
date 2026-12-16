@@ -1,14 +1,9 @@
 #include "log_record.h"
 #include "checksum.h"
 
-#include <cstddef>
-#include <cstdint>
-#include <limits>
 #include <stdexcept>
 
 namespace {
-    constexpr std::size_t header_size = 13;
-    constexpr std::size_t checksum_size = 4;
 
     void append_u32(std::string& output, std::uint32_t value) {
         for (unsigned int shift = 0; shift < 32; shift += 8) {
@@ -37,8 +32,19 @@ namespace {
 std::optional<std::uint64_t> record_size_from_header(
     const std::string& header) {
 
-    if (header.size() != header_size ||
-        header.compare(0, 4, "KVD1") != 0) {
+    if (header.size() != log_format::header_size ||
+        header.compare(0, 4, "KVD2") != 0) {
+        return std::nullopt;
+    }
+
+    const auto saved_checksum =
+        read_u32(header, log_format::header_fields_size);
+
+    const auto calculated_checksum =
+        crc32(header.substr(0, log_format::header_fields_size));
+
+    // Do not trust the length firlds before validating the header.
+    if (saved_checksum != calculated_checksum) {
         return std::nullopt;
     }
 
@@ -52,14 +58,19 @@ std::optional<std::uint64_t> record_size_from_header(
     const auto key_length = read_u32(header, 5);
     const auto value_length = read_u32(header, 9);
 
+    if (key_length > log_format::max_key_size ||
+        value_length > log_format::max_value_size) {
+        return std::nullopt;
+    }
+
     if (operation == 2 && value_length != 0) {
         return std::nullopt;
     }
 
-    return static_cast<std::uint64_t>(header_size)
+    return static_cast<std::uint64_t>(log_format::header_size)
         + key_length
         + value_length
-        + checksum_size;
+        + log_format::checksum_size;
 }
 
 std::string encode_record(const LogRecord& record) {
@@ -74,15 +85,12 @@ std::string encode_record(const LogRecord& record) {
             "A delete record cannot contain a value");
     }
 
-    const auto maximum_length =
-        std::numeric_limits<std::uint32_t>::max();
-
-    if (record.key.size() > maximum_length ||
-        record.value.size() > maximum_length) {
+    if (record.key.size() > log_format::max_key_size ||
+        record.value.size() > log_format::max_value_size) {
         throw std::length_error("Key or value exceeds the record limit");
     }
 
-    std::string output = "KVD1";
+    std::string output = "KVD2";
 
     output.push_back(static_cast<char>(record.operation));
 
@@ -99,18 +107,19 @@ std::string encode_record(const LogRecord& record) {
 }
 
 std::optional<LogRecord> decode_record(const std::string& bytes) {
-    if (bytes.size() < header_size + checksum_size) {
+    if (bytes.size() <
+        log_format::header_size + log_format::checksum_size) {
         return std::nullopt;
     }
 
     const auto expected_size =
-        record_size_from_header(bytes.substr(0, header_size));
+        record_size_from_header(bytes.substr(0, log_format::header_size));
 
     if (!expected_size || *expected_size != bytes.size()) {
         return std::nullopt;
     }
 
-    const std::size_t body_size = bytes.size() - checksum_size;
+    const std::size_t body_size = bytes.size() - log_format::checksum_size;
 
     const auto saved_checksum = read_u32(bytes, body_size);
     const auto calculated_checksum =
@@ -128,7 +137,7 @@ std::optional<LogRecord> decode_record(const std::string& bytes) {
 
     return LogRecord{
         operation,
-        bytes.substr(header_size, key_length),
-        bytes.substr(header_size + key_length, value_length)
+        bytes.substr(log_format::header_size, key_length),
+        bytes.substr(log_format::header_size + key_length, value_length)
     };
 }

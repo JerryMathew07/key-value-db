@@ -10,7 +10,7 @@ manual log compaction.
 
 - SET, GET, and DEL operations backed by an in-memory hash map.
 - Binary log records with length-prefixed keys and values.
-- CRC32 checksums for detecting record corruption.
+- Separate CRC32 checksums for the fixed header and complete record.
 - Synchronous log writes before updating the in-memory store.
 - Startup replay to reconstruct the database.
 - Recovery by truncating an incomplete final record.
@@ -46,6 +46,16 @@ cmake --build build --parallel 2
 
 ## Run
 
+This version writes KVD2 logs and rejects files containing a KVD1 format
+marker without modifying them. There is no automatic migration. Keep
+existing KVD1 files and use a different filename for a new database:
+
+```bash
+./build/kvdb demo-v2.kvlog
+```
+
+An empty file has no format marker and can be used for a new KVD2 log.
+
 Provide a database file path:
 
 ```bash
@@ -62,6 +72,10 @@ link. An existing database must be a regular file with only one hard link.
 Unsupported paths are rejected before recovery can modify the log.
 
 ## Commands
+
+Keys are limited to 64 KiB (65,536 bytes) and values to 16 MiB
+(16,777,216 bytes). The limits count bytes, not Unicode characters,
+and apply to both the C++ database API and stored records.
 
 | Command | Behavior |
 |---|---|
@@ -119,14 +133,21 @@ Deleting a missing key does not append a record.
 At startup, records are validated and replayed in order. Later SET
 records replace earlier values, and DEL records remove keys.
 
-If EOF occurs partway through the final record, recovery truncates the
-log to the end of the last valid record and synchronizes the truncated
-file. An invalid complete header or a complete record with a checksum
-mismatch causes startup to fail.
+Replay validates the fixed header's checksum and size limits before
+reading the payload. A complete invalid header, an unsupported format,
+an excessive length, or a complete record with a checksum mismatch
+causes startup to fail without truncating the file.
 
-Recovery does not repair arbitrary corruption. A damaged length field
-can also make a record appear incomplete; a truncated record cannot
-always be distinguished from corruption.
+If EOF occurs inside a final KVD2 header or inside a record whose complete
+header has passed validation, recovery truncates the log to the end of
+the last valid record and synchronizes the truncated file.
+
+An incomplete header cannot be fully checksum-validated. Recovery only
+checks its available format-marker bytes before treating it as an
+incomplete tail. A prefix shorter than four bytes cannot distinguish
+KVD1 from KVD2. Checksums detect accidental corruption with a finite
+collision probability; this is not repair of arbitrary corruption or
+protection against deliberately crafted files.
 
 If a mutation or compaction fails inside the database's guarded
 operation, that Database instance rejects subsequent operations.
@@ -142,29 +163,38 @@ Each record contains:
 
 | Field | Size |
 |---|---|
-| Magic marker: `KVD1` | 4 bytes |
+| Magic marker: `KVD2` | 4 bytes |
 | Operation: SET = 1, DEL = 2 | 1 byte |
 | Key length | 4 bytes |
 | Value length | 4 bytes |
+| Header CRC32 | 4 bytes |
 | Key | Variable |
 | Value | Variable |
-| CRC32 checksum | 4 bytes |
+| Record CRC32 | 4 bytes |
 
 Lengths and checksums use little-endian encoding.
 
-The header is 13 bytes. Total record size is:
+The header is 17 bytes. The header CRC32 covers the first 13 bytes:
+the marker, operation, and lengths. The record CRC32 covers the complete
+header, including its checksum, followed by the key and value.
+
+Total record size is:
 
 ```text
-17 + key length + value length
+21 + key length + value length
 ```
 
-DEL records have an empty value. The checksum covers the header, key,
-and value, excluding the checksum field itself.
+DEL records have an empty value. Length limits are checked during both
+encoding and header validation, before replay reads the payload.
 
 CRC32 detects accidental corruption; it is not cryptographic
 authentication.
 
 ## Compaction
+
+New logs and compaction replacement files are created with owner-only
+permissions (`0600`, subject to the process umask). Compaction does not
+preserve customized permissions or other metadata from the original file.
 
 Updates and deletions leave historical records in the append-only log.
 
@@ -197,6 +227,9 @@ temporary files.
 | `main.cpp` | Handle command-line input and output. |
 
 ## Tests
+
+Additional cases verify header corruption, record-size boundaries, and
+rejection of KVD1 logs without modifying them.
 
 ```bash
 ctest --test-dir build --output-on-failure

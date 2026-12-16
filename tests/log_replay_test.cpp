@@ -104,7 +104,7 @@ int main() {
         // A complete corrupted record must produce an error.
         {
             std::string corrupted = overwrite;
-            corrupted[13] = 'X';
+            corrupted[log_format::header_size] = 'X';
 
             KeyValueStore store;
             std::istringstream input(first + corrupted);

@@ -8,7 +8,7 @@
 #include <string>
 
 namespace {
-    constexpr std::uint64_t header_size = 13;
+    constexpr std::uint64_t header_size = log_format::header_size;
 
     // Append up to 'count' bytes to output.
     // Return false if EOF arrives before all requested bytes.
@@ -60,17 +60,34 @@ ReplayResult replay_log(
     while (true) {
         std::string bytes;
 
-        if (!read_bytes(input, bytes, header_size)) {
+        const bool complete_header =
+            read_bytes(input, bytes, header_size);
+
+        // Reject old formats and invalid markers, even in short headers.
+        // Fewer than four bytes can only be checked against a KVD@ prefix.
+        if (!bytes.empty()) {
+            const auto marker_size =
+                std::min<std::size_t>(bytes.size(), 4);
+
+            if (bytes.compare(
+                    0, marker_size, "KVD2", marker_size) != 0) {
+                throw std::runtime_error(
+                    "Unsupported or invalid log format; expected KVD2");
+            }
+        }
+
+        if (!complete_header) {
             // No bytes means EOF occurred between records.
             // Some bytes means an incomplete final header.
             result.incomplete_tail = !bytes.empty();
             return result;
-        }
+        } 
 
         const auto record_size = record_size_from_header(bytes);
 
         if(!record_size) {
-            throw std::runtime_error("Invalid log record header");
+            throw std::runtime_error(
+                "Invalid log header, header checksum, or record size");
         }
 
         const auto remaining = *record_size - header_size;

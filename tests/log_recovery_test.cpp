@@ -2,6 +2,7 @@
 #include "log_record.h"
 #include "log_recovery.h"
 #include "log_writer.h"
+#include "checksum.h"
 
 #include <cstdlib>
 #include <exception>
@@ -12,6 +13,8 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <cstdint>
+#include <initializer_list>
 
 namespace {
 
@@ -180,7 +183,7 @@ int main() {
         // Remove partial headers and partial payloads.
         // Then verify that new records can be appended and replayed.
         for(const std::size_t prefix_length :
-            {std::size_t(5), std::size_t{14}}) {
+            {std::size_t(5), log_format::header_size + 1}) {
 
             write_file_bytes(
                 path,
@@ -257,7 +260,7 @@ int main() {
         // A checksum mismatch must fail without modifying the file.
         {
             std::string corrupted = overwrite;
-            corrupted[13] = 'X';
+            corrupted[log_format::header_size] = 'X';
 
             const std::string log = first + corrupted;
             write_file_bytes(path, log);
@@ -299,6 +302,113 @@ int main() {
 
             require(read_file_bytes(path) == invalid,
                     "Invalid header should not trigger truncation");
+        }
+
+        // Corrupt a middle record's length while staying below the limits.
+        // Neither that record nor the valid following record may be removed.
+        for (const std::size_t offset :
+             {std::size_t{5}, std::size_t{9}}) {
+            auto corrupted = overwrite;
+
+            corrupted[offset] = static_cast<char>(
+                static_cast<unsigned char>(corrupted[offset]) ^ 0x40u);
+
+            const std::string original =
+                first + corrupted + first;
+
+            write_file_bytes(path, original);
+
+            KeyValueStore store;
+            bool rejected = false;
+
+            try {
+                recover_log_file(path, store);
+            } catch (const std::runtime_error&) {
+                rejected = true;
+            }
+
+            require(
+                rejected,
+                "Corrupt middle-record length must stop recovery");
+
+            require(
+                read_file_bytes(path) == original,
+                "Header corruption must not truncate later records");
+        }
+
+        // Even a valid header checksum cannot authorize an oversized payload.
+        {
+            auto header =
+                overwrite.substr(0, log_format::header_size);
+
+            const auto length = static_cast<std::uint32_t>(
+                log_format::max_value_size + 1);
+
+            for (unsigned int index = 0; index < 4; ++index) {
+                header[9 + index] = static_cast<char>(
+                    (length >> (index * 8)) & 0xFFu);
+            }
+
+            const auto checksum = crc32(
+                header.substr(0, log_format::header_fields_size));
+
+            for (unsigned int index = 0; index < 4; ++index) {
+                header[log_format::header_fields_size + index] =
+                    static_cast<char>(
+                        (checksum >> (index * 8)) & 0xFFu);
+            }
+
+            const std::string original = first + header;
+            write_file_bytes(path, original);
+
+            KeyValueStore store;
+            bool rejected = false;
+
+            try {
+                recover_log_file(path, store);
+            } catch (const std::runtime_error&) {
+                rejected = true;
+            }
+
+            require(
+                rejected,
+                "Oversized header must fail before payload reading");
+
+            require(
+                read_file_bytes(path) == original,
+                "Oversized header must not trigger tail repair");
+        }
+
+        // A valid legacy KVD1 record storing k=v.
+        const std::string legacy =
+            std::string("KVD1", 4)
+            + std::string("\x01", 1)
+            + std::string("\x01\x00\x00\x00", 4)
+            + std::string("\x01\x00\x00\x00", 4)
+            + "kv"
+            + std::string("\x27\xDE\xD2\x34", 4);
+
+        // Reject old-format files, mixed logs, and short old-format headers.
+        for (const auto& original :
+             {legacy, first + legacy, std::string("KVD1")}) {
+            write_file_bytes(path, original);
+
+            KeyValueStore store;
+            bool rejected = false;
+
+            try {
+                recover_log_file(path, store);
+            } catch (const std::runtime_error&) {
+                rejected = true;
+            }
+
+            require(
+                rejected,
+                "KVD1 logs must be rejected explicitly");
+
+            require(
+                read_file_bytes(path) == original,
+                "Rejecting KVD1 must preserve the original bytes");
         }
 
         std::cout << "All log recovery tests passed\n";

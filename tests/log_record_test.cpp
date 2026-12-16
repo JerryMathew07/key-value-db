@@ -6,6 +6,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <cstdint>
+#include <initializer_list>
 
 void require(bool condition, const std::string& message) {
     if (!condition) {
@@ -27,19 +29,31 @@ void require_round_trip(const LogRecord& original) {
 
 // Give a deliberately malformed test record a matching checksum,
 // so structural validation is tested independently.
-void refresh_checksum(std::string& bytes) {
-    constexpr std::size_t checksum_size = 4;
+void refresh_checksums(std::string& bytes) {
 
-    require(bytes.size() >= checksum_size,
-            "Test record must have space for a checksum");
+    require(bytes.size() >=
+                log_format::header_size + log_format::checksum_size,
+            "Test record must have space for both checksums");
 
-    const std::size_t body_size = bytes.size() - checksum_size;
-    const auto checksum = crc32(bytes.substr(0, body_size));
+    const auto header_checksum =
+        crc32(bytes.substr(0, log_format::header_fields_size));
+
+    for (unsigned int index = 0; index < 4; ++index) {
+        bytes[log_format::header_fields_size + index] =
+            static_cast<char>(
+                (header_checksum >>(index * 8)) & 0xFFu);
+    }
+
+    const auto body_size =
+        bytes.size() - log_format::checksum_size;
+
+    const auto record_checksum =
+        crc32(bytes.substr(0, body_size));
 
     for (unsigned int index = 0; index < 4; ++index) {
         bytes[body_size + index] =
             static_cast<char>(
-                (checksum >> (index * 8)) & 0xFFu);
+                (record_checksum >> (index * 8)) & 0xFFu);
     }
 }
 
@@ -83,12 +97,13 @@ int main() {
         });
 
         const std::string expected =
-            std::string("KVD1", 4)
+            std::string("KVD2", 4)
             + std::string("\x01", 1)
             + std::string("\x01\x00\x00\x00", 4)
             + std::string("\x01\x00\x00\x00", 4)
+            + std::string("\xB6\xDC\x8C\xEF", 4)
             + "kv"
-            + std::string("\x27\xDE\xD2\x34", 4);
+            + std::string("\xC6\xC7\xAD\x8E", 4);
 
         require(encoded == expected, "Incorrect record byte layout");
 
@@ -114,55 +129,55 @@ int main() {
 
         auto invalid = encoded;
         invalid[0] = 'X';
-        refresh_checksum(invalid);
+        refresh_checksums(invalid);
 
         require(!decode_record(invalid),
                 "Invalid format marker should be rejected");
 
         invalid = encoded;
         invalid[4] = '\x03';
-        refresh_checksum(invalid);
+        refresh_checksums(invalid);
 
         require(!decode_record(invalid),
                 "Unknown operation should be rejected");
 
         invalid = encoded;
         invalid[5] = '\x05';
-        refresh_checksum(invalid);
+        refresh_checksums(invalid);
 
         require(!decode_record(invalid),
                 "Incorrect key length should be rejected");
 
         invalid = encoded;
         invalid[9] = '\x05';
-        refresh_checksum(invalid);
+        refresh_checksums(invalid);
 
         require(!decode_record(invalid),
                 "Incorrect value length should be rejected");
 
         invalid = encoded;
         invalid.insert(invalid.size() - 4, "extra");
-        refresh_checksum(invalid);
+        refresh_checksums(invalid);
 
         require(!decode_record(invalid),
                 "Trailing bytes should be rejected");
 
         invalid = encoded;
         invalid[4] = '\x02';
-        refresh_checksum(invalid);
+        refresh_checksums(invalid);
 
         require(!decode_record(invalid),
                 "Delete record containing a value should be rejected");
 
         // Corruption checks deliberately leave the checksum unchanged.
         invalid = encoded;
-        invalid[13] = 'x';
+        invalid[log_format::header_size] = 'x';
 
         require(!decode_record(invalid),
                 "Corrupt key should be rejected");
 
         invalid = encoded;
-        invalid[14] = 'x';
+        invalid[log_format::header_size + 1] = 'x';
 
         require(!decode_record(invalid),
                 "Corrupt value should be rejected");
@@ -187,6 +202,98 @@ int main() {
 
         require(rejected_delete_value,
                 "Encoder should reject a value in a delete record");
+
+        // Corrupt each header byte without updating either checksum.
+        for (std::size_t offset = 0;
+             offset < log_format::header_size;
+             ++offset) {
+            auto damaged = encoded;
+
+            damaged[offset] = static_cast<char>(
+                static_cast<unsigned char>(damaged[offset]) ^ 1u);
+
+            require(
+                !record_size_from_header(
+                    damaged.substr(0, log_format::header_size)),
+                "Damaged header must be rejected before reading payload");
+
+            require(
+                !decode_record(damaged),
+                "Damaged header must invalidate the record");
+        }
+
+        require(
+            record_size_from_header(
+                encoded.substr(0, log_format::header_size)) ==
+                    encoded.size(),
+            "Valid header must report the complete record size");
+
+        // Recompute both checksums to test size policy independently.
+        for (const bool key_limit : {true, false}) {
+            auto oversized = encoded;
+            const auto offset = key_limit ? 5u : 9u;
+
+            const auto length = static_cast<std::uint32_t>(
+                (key_limit ? log_format::max_key_size
+                           : log_format::max_value_size) + 1);
+
+            for (unsigned int index = 0; index < 4; ++index) {
+                oversized[offset + index] =
+                    static_cast<char>(
+                        (length >> (index * 8)) & 0xFFu);
+            }
+
+            refresh_checksums(oversized);
+
+            require(
+                !record_size_from_header(
+                    oversized.substr(0, log_format::header_size)),
+                "Oversized lengths must be rejected by header validation");
+
+            require(
+                !decode_record(oversized),
+                "Decoder must reject oversized lengths");
+        }
+
+        // Exact limits are allowed.
+        require_round_trip({
+            LogOperation::Set,
+            std::string(log_format::max_key_size, 'k'),
+            "value"
+        });
+
+        require_round_trip({
+            LogOperation::Set,
+            "key",
+            std::string(log_format::max_value_size, 'v')
+        });
+
+        // One byte beyond either limit must fail during encoding.
+        for (const bool key_limit : {true, false}) {
+            LogRecord oversized{
+                LogOperation::Set, "key", "value"
+            };
+
+            if (key_limit) {
+                oversized.key.assign(
+                    log_format::max_key_size + 1, 'k');
+            } else {
+                oversized.value.assign(
+                    log_format::max_value_size + 1, 'v');
+            }
+
+            bool rejected = false;
+
+            try {
+                encode_record(oversized);
+            } catch (const std::length_error&) {
+                rejected = true;
+            }
+
+            require(
+                rejected,
+                "Encoder must reject keys or values beyond the limits");
+        }
 
         std::cout << "All log record tests passed\n";
         return 0;

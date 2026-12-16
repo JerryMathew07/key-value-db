@@ -232,7 +232,7 @@ int main() {
                 LogOperation::Set, "name", "Corrupted"
             });
 
-            corrupted[13] = 'X';
+            corrupted[log_format::header_size] = 'X';
             append_file_bytes(path, corrupted);
 
             const auto size_before = fs::file_size(path);
