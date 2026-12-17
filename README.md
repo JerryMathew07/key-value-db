@@ -6,6 +6,13 @@ A single-threaded C++17 key-value database with a command-line interface,
 append-only persistence, CRC32 record validation, startup recovery, and
 manual log compaction.
 
+## Demo
+
+A value survives restarting the database, a deleted key remains absent,
+and the current value is preserved after compaction.
+
+![CLI demonstration of persistence across restarts, deletion, and compaction](docs/images/demo.png)
+
 ## Features
 
 - SET, GET, and DEL operations backed by an in-memory hash map.
